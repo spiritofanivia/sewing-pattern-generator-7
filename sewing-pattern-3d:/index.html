@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sewing Pattern Generator</title>
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        background: #f0f0f0;
+        margin: 0;
+        padding: 0;
+        text-align: center;
+      }
+      #root {
+        margin-top: 30px;
+      }
+      .controls {
+        margin: 20px;
+      }
+      canvas {
+        border: 1px solid #ccc;
+        border-radius: 8px;
+      }
+      button {
+        padding: 10px 20px;
+        margin: 10px;
+        border: none;
+        background-color: #4caf50;
+        color: white;
+        border-radius: 6px;
+        cursor: pointer;
+      }
+      button:hover {
+        background-color: #45a049;
+      }
+      select {
+        padding: 5px;
+        margin: 5px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+      const { useState, useEffect, useRef } = React;
+
+      const SewingPatternGenerator = () => {
+        const canvasRef = useRef(null);
+        const [view3D, setView3D] = useState(false);
+        const [neckType, setNeckType] = useState("round");
+        const [sleeveType, setSleeveType] = useState("short");
+        const [isRotating, setIsRotating] = useState(false);
+
+        useEffect(() => {
+          if (view3D) {
+            draw3DPattern();
+          } else {
+            draw2DPattern();
+          }
+        }, [view3D, neckType, sleeveType]);
+
+        const draw2DPattern = () => {
+          const canvas = canvasRef.current;
+          const ctx = canvas.getContext("2d");
+          canvas.width = 500;
+          canvas.height = 500;
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+          ctx.strokeStyle = "#000";
+          ctx.lineWidth = 2;
+
+          // Basic shirt outline
+          ctx.beginPath();
+          ctx.moveTo(150, 100);
+          ctx.lineTo(350, 100);
+          ctx.lineTo(380, 250);
+          ctx.lineTo(120, 250);
+          ctx.closePath();
+          ctx.stroke();
+
+          // Neck type
+          ctx.beginPath();
+          if (neckType === "round") {
+            ctx.arc(250, 100, 30, Math.PI, 0, false);
+          } else {
+            ctx.moveTo(220, 100);
+            ctx.lineTo(250, 130);
+            ctx.lineTo(280, 100);
+          }
+          ctx.stroke();
+
+          // Sleeves
+          ctx.beginPath();
+          if (sleeveType === "short") {
+            ctx.moveTo(120, 250);
+            ctx.lineTo(80, 180);
+            ctx.lineTo(120, 100);
+            ctx.moveTo(380, 250);
+            ctx.lineTo(420, 180);
+            ctx.lineTo(380, 100);
+          } else {
+            ctx.moveTo(120, 250);
+            ctx.lineTo(60, 350);
+            ctx.lineTo(120, 100);
+            ctx.moveTo(380, 250);
+            ctx.lineTo(440, 350);
+            ctx.lineTo(380, 100);
+          }
+          ctx.stroke();
+        };
+
+        // ✅ NEW draw3DPattern FUNCTION
+        const draw3DPattern = () => {
+          const container = canvasRef.current;
+          if (!container) return;
+
+          // clear existing contents
+          while (container.firstChild) container.removeChild(container.firstChild);
+
+          // scene setup
+          const scene = new THREE.Scene();
+          scene.background = new THREE.Color(0xf5f5f5);
+
+          const camera = new THREE.PerspectiveCamera(
+            50,
+            container.clientWidth / container.clientHeight,
+            0.1,
+            1000
+          );
+          camera.position.set(0, 1.5, 4);
+
+          const renderer = new THREE.WebGLRenderer({ antialias: true });
+          renderer.setSize(container.clientWidth, container.clientHeight);
+          renderer.shadowMap.enabled = true;
+          container.appendChild(renderer.domElement);
+
+          // lighting
+          const ambient = new THREE.AmbientLight(0xffffff, 0.7);
+          scene.add(ambient);
+
+          const keyLight = new THREE.DirectionalLight(0xffffff, 0.9);
+          keyLight.position.set(4, 8, 5);
+          keyLight.castShadow = true;
+          scene.add(keyLight);
+
+          const rim = new THREE.DirectionalLight(0xaaccff, 0.3);
+          rim.position.set(-4, 4, -3);
+          scene.add(rim);
+
+          // ground plane for shadow
+          const ground = new THREE.Mesh(
+            new THREE.PlaneGeometry(10, 10),
+            new THREE.ShadowMaterial({ opacity: 0.2 })
+          );
+          ground.rotation.x = -Math.PI / 2;
+          ground.position.y = -1.2;
+          ground.receiveShadow = true;
+          scene.add(ground);
+
+          // load the GLB model
+          const loader = new THREE.GLTFLoader();
+          const modelPath = "models/tshirt.glb"; // <-- external .glb path
+          let model;
+
+          loader.load(
+            modelPath,
+            (gltf) => {
+              model = gltf.scene;
+              model.traverse((child) => {
+                if (child.isMesh) {
+                  child.castShadow = true;
+                  child.receiveShadow = true;
+                }
+              });
+
+              // scale and center model
+              model.scale.set(1.6, 1.6, 1.6);
+              model.position.y = -1.0;
+              scene.add(model);
+            },
+            (xhr) => {
+              console.log(`Loading model: ${(xhr.loaded / xhr.total) * 100}% loaded`);
+            },
+            (error) => {
+              console.error("Error loading GLB model:", error);
+            }
+          );
+
+          // rotation + render loop
+          let animationId;
+          const animate = () => {
+            animationId = requestAnimationFrame(animate);
+            if (isRotating && model) {
+              model.rotation.y += 0.01;
+            }
+            renderer.render(scene, camera);
+          };
+          animate();
+
+          // handle resize
+          const handleResize = () => {
+            if (!container) return;
+            camera.aspect = container.clientWidth / container.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, container.clientHeight);
+          };
+          window.addEventListener("resize", handleResize);
+
+          // cleanup
+          return () => {
+            window.removeEventListener("resize", handleResize);
+            cancelAnimationFrame(animationId);
+            renderer.dispose();
+            if (container.contains(renderer.domElement)) {
+              container.removeChild(renderer.domElement);
+            }
+          };
+        };
+
+        return (
+          <div>
+            <h1>Sewing Pattern Generator</h1>
+            <div className="controls">
+              <label>
+                Neck Type:
+                <select value={neckType} onChange={(e) => setNeckType(e.target.value)}>
+                  <option value="round">Round</option>
+                  <option value="v">V-Shaped</option>
+                </select>
+              </label>
+              <label>
+                Sleeve:
+                <select value={sleeveType} onChange={(e) => setSleeveType(e.target.value)}>
+                  <option value="short">Short</option>
+                  <option value="long">Long</option>
+                </select>
+              </label>
+              <button onClick={() => setView3D(!view3D)}>
+                {view3D ? "Show 2D Pattern" : "Show 3D View"}
+              </button>
+              {view3D && (
+                <button onClick={() => setIsRotating(!isRotating)}>
+                  {isRotating ? "Stop Rotation" : "Rotate"}
+                </button>
+              )}
+            </div>
+
+            {view3D ? (
+              <div
+                ref={canvasRef}
+                style={{ width: "500px", height: "500px", margin: "0 auto" }}
+              ></div>
+            ) : (
+              <canvas ref={canvasRef} width="500" height="500"></canvas>
+            )}
+          </div>
+        );
+      };
+
+      ReactDOM.render(<SewingPatternGenerator />, document.getElementById("root"));
+    </script>
+  </body>
+</html>
